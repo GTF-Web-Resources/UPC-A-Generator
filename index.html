@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>UPC-A SVG Barcode Generator</title>
+<style>
+  body { font-family: Arial; padding: 24px; background: #f5f5f5; }
+  .container { max-width: 800px; margin: 0 auto; background: white; padding: 24px; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+  input, button { font-size: 16px; padding: 10px 12px; margin-right: 8px; margin-bottom: 16px; }
+  #output { margin-top: 24px; overflow-x: auto; background: white; padding: 16px; border: 1px solid #ddd; }
+  textarea { width: 100%; height: 180px; margin-top: 16px; font-family: monospace; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>UPC-A SVG Barcode Generator</h1>
+  <p>Enter an 11-digit UPC base or a full 12-digit UPC. If 11 digits are entered, checksum is calculated automatically.</p>
+
+  <input id="upcInput" type="text" placeholder="08119701234" maxlength="12" />
+  <button onclick="generate()">Generate Barcode</button>
+
+  <div id="output"></div>
+
+  <label for="svgText"><strong>Raw SVG:</strong></label>
+  <textarea id="svgText" readonly></textarea>
+</div>
+
+<script>
+const L_CODES = {
+  "0": "0001101","1": "0011001","2": "0010011","3": "0111101",
+  "4": "0100011","5": "0110001","6": "0101111","7": "0111011",
+  "8": "0110111","9": "0001011"
+};
+
+const R_CODES = {};
+for (const key in L_CODES) {
+  R_CODES[key] = L_CODES[key].split("").map(b => b==="1"?"0":"1").join("");
+}
+
+function calculateChecksum(upc11) {
+  let sumOdd = 0, sumEven = 0;
+  for (let i = 0; i < 11; i++) {
+    const digit = parseInt(upc11[i], 10);
+    if (i % 2 === 0) sumOdd += digit;
+    else sumEven += digit;
+  }
+  return (10 - ((sumOdd * 3 + sumEven) % 10)) % 10;
+}
+
+function encodeUPC(upc) {
+  let pattern = "101"; // start guard
+  for (let i = 0; i < 6; i++) pattern += L_CODES[upc[i]];
+  pattern += "01010"; // center guard
+  for (let i = 6; i < 12; i++) pattern += R_CODES[upc[i]];
+  pattern += "101"; // end guard
+  return pattern;
+}
+
+function createSVG(upc) {
+  const pattern = encodeUPC(upc);
+  const moduleWidth = 2;
+  const quietZone = 18;
+  const normalHeight = 100;
+  const guardHeight = 110;
+  const textY = 128; // slightly upward
+  const width = pattern.length * moduleWidth + quietZone * 2;
+  const height = 145;
+
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`;
+  svg += `<rect width="100%" height="100%" fill="white"/>`;
+
+  // Draw bars
+  for (let i = 0; i < pattern.length; i++) {
+    if (pattern[i] === "1") {
+      const x = quietZone + i * moduleWidth;
+      const isGuard = i < 3 || (i >= 45 && i < 50) || i >= pattern.length - 3;
+      svg += `<rect x="${x}" y="0" width="${moduleWidth}" height="${isGuard ? guardHeight : normalHeight}" fill="black"/>`;
+    }
+  }
+
+  const digitSize = 16;
+
+  // Region A: leading digit (outside left)
+  svg += `<text x="${quietZone - 12}" y="${textY}" font-size="${digitSize}" text-anchor="middle" font-family="Arial">${upc[0]}</text>`;
+
+  // Region B: Manufacturer digits (1–5) inside left half, slightly shifted right
+  for (let i = 0; i < 5; i++) {
+    const x = quietZone + ((3 + 7 * (i + 0.7)) * moduleWidth);
+    svg += `<text x="${x}" y="${textY}" font-size="${digitSize}" text-anchor="middle" font-family="Arial">${upc[i + 1]}</text>`;
+  }
+
+  // Region C: Item Code digits (6–10) inside right half, slightly shifted right
+  for (let i = 0; i < 5; i++) {
+    const x = quietZone + ((50 + 7 * (i + 0.7)) * moduleWidth);
+    svg += `<text x="${x}" y="${textY}" font-size="${digitSize}" text-anchor="middle" font-family="Arial">${upc[i + 6]}</text>`;
+  }
+
+  // Region D: Checksum digit (outside right)
+  const checksumX = quietZone + (pattern.length * moduleWidth) + 12;
+  svg += `<text x="${checksumX}" y="${textY}" font-size="${digitSize}" text-anchor="middle" font-family="Arial">${upc[11]}</text>`;
+
+  svg += "</svg>";
+  return svg;
+}
+
+function generate() {
+  let input = document.getElementById("upcInput").value.replace(/\D/g,"");
+  if (input.length === 11) input += calculateChecksum(input);
+  if (input.length !== 12) { alert("Please enter 11 or 12 digits."); return; }
+  const svg = createSVG(input);
+  document.getElementById("output").innerHTML = svg;
+  document.getElementById("svgText").value = svg;
+}
+</script>
+</body>
+</html>
